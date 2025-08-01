@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dino Game</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #f4f4f4;
+      height: 100%;
+    }
+    canvas {
+      display: block;
+      background: white;
+      border: 2px solid #444;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = 450;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    const dinoImg = new Image();
+    dinoImg.src = "dino.png";
+
+    const cactusImg = new Image();
+    cactusImg.src = "cactus.png"; // Use your uploaded cactus image
+
+    const groundImg = new Image();
+    groundImg.src = "ground.png";
+
+    let GROUND_Y = canvas.height - 60;
+
+    let gameStarted = false;
+    let gameOver = false;
+    let score = 0;
+
+    const dino = {
+      x: 80,
+      y: 0,
+      width: 88,
+      height: 94,
+      vy: 0,
+      gravity: 1.2,
+      jumpPower: -20,
+      grounded: true
+    };
+
+    const cactus = {
+      x: 0,
+      y: 0,
+      width: 40,
+      height: 98,
+      speed: 8
+    };
+
+    // Day/Night Cycle
+    let isDay = true;
+    let dayNightTimer = 0;
+    const CYCLE_DURATION = 20000;
+    let lastTime = performance.now();
+
+    // Speed Increase
+    let speedIncreaseInterval = 5000;
+    let lastSpeedIncreaseTime = performance.now();
+    let maxSpeed = 20;
+
+    function updateDayNight(deltaTime) {
+      dayNightTimer += deltaTime;
+      if (dayNightTimer >= CYCLE_DURATION) {
+        isDay = !isDay;
+        dayNightTimer = 0;
+      }
+
+      document.body.style.background = isDay ? "#e3f2fd" : "#0d1b2a";
+      canvas.style.background = isDay ? "#fff" : "#112";
+    }
+
+    function initPositions() {
+      GROUND_Y = canvas.height - 60;
+      dino.y = GROUND_Y - dino.height;
+      cactus.x = canvas.width + 200;
+      cactus.y = GROUND_Y;
+      cactus.speed = 8;
+      lastSpeedIncreaseTime = performance.now();
+    }
+
+    function drawGround() {
+      if (groundImg.complete) {
+        ctx.drawImage(groundImg, 0, GROUND_Y + 10, canvas.width, 40);
+      } else {
+        ctx.fillStyle = "#888";
+        ctx.fillRect(0, GROUND_Y + 10, canvas.width, 40);
+      }
+    }
+
+    function drawGame() {
+      drawGround();
+      ctx.drawImage(dinoImg, dino.x, dino.y, dino.width, dino.height);
+      ctx.drawImage(cactusImg, cactus.x, cactus.y - cactus.height, cactus.width, cactus.height);
+
+      ctx.fillStyle = isDay ? "#444" : "#ccc";
+      ctx.font = "22px monospace";
+      ctx.fillText("Score: " + score, canvas.width - 180, 40);
+
+      if (gameOver) {
+        ctx.fillStyle = isDay ? "black" : "white";
+        ctx.font = "28px sans-serif";
+        ctx.fillText("Game Over! Tap or Press Space to Restart", canvas.width / 2 - 270, 160);
+      }
+    }
+
+    function drawHomeScreen() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGround();
+      ctx.drawImage(dinoImg, dino.x, dino.y, dino.width, dino.height);
+
+      ctx.fillStyle = isDay ? "#222" : "#ddd";
+      ctx.font = "32px sans-serif";
+      let blink = Math.floor(Date.now() / 500) % 2;
+      if (blink) {
+        ctx.fillText("Tap or Press Space to Start", canvas.width / 2 - 180, 140);
+      }
+    }
+
+    function isColliding(d, c) {
+      const buffer = 8;
+      return (
+        d.x + 10 < c.x + c.width - buffer &&
+        d.x + d.width - 10 > c.x + buffer &&
+        d.y + d.height > c.y - c.height + 10
+      );
+    }
+
+    function updateGameLogic() {
+      if (gameOver || !gameStarted) return;
+
+      dino.vy += dino.gravity;
+      dino.y += dino.vy;
+
+      if (dino.y >= GROUND_Y - dino.height) {
+        dino.y = GROUND_Y - dino.height;
+        dino.vy = 0;
+        dino.grounded = true;
+      }
+
+      cactus.x -= cactus.speed;
+      if (cactus.x + cactus.width < 0) {
+        cactus.x = canvas.width + Math.random() * 300;
+        score++;
+      }
+
+      if (performance.now() - lastSpeedIncreaseTime > speedIncreaseInterval) {
+        if (cactus.speed < maxSpeed) {
+          cactus.speed += 0.5;
+          lastSpeedIncreaseTime = performance.now();
+        }
+      }
+
+      if (isColliding(dino, cactus)) {
+        gameOver = true;
+        gameStarted = false;
+      }
+    }
+
+    function gameLoop(currentTime) {
+      const deltaTime = currentTime - lastTime;
+      lastTime = currentTime;
+
+      updateDayNight(deltaTime);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!gameStarted && !gameOver) {
+        drawHomeScreen();
+      } else {
+        updateGameLogic();
+        drawGame();
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function startOrJump() {
+      if (gameOver) {
+        score = 0;
+        gameOver = false;
+        initPositions();
+      }
+      if (!gameStarted) {
+        gameStarted = true;
+      } else if (dino.grounded) {
+        dino.vy = dino.jumpPower;
+        dino.grounded = false;
+      }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space") startOrJump();
+    });
+
+    canvas.addEventListener("touchstart", startOrJump);
+
+    initPositions();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
